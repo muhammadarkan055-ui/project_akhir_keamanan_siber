@@ -13,6 +13,7 @@ const AppState = {
   lastSignaturePacket: null,
   signedMessages: {}, // hash SHA-256 -> pesan asli yang ditandatangani
   liveHashHex: '',
+  keyGenRun: 0, // penanda proses pembangkitan kunci terbaru (agar hasil lama diabaikan)
 };
 
 // -------------------------------------------------------------------------
@@ -130,14 +131,21 @@ function formatPem(base64Str, label) {
 // 3. PEMBANGKITAN KUNCI (WEB CRYPTO API)
 // -------------------------------------------------------------------------
 async function generateWebCryptoKeys() {
+  const runId = ++AppState.keyGenRun;
   const modulusLength = parseInt(document.getElementById('key-size-select').value, 10) || 2048;
   const scheme = document.getElementById('scheme-select').value || 'RSA-PSS';
 
   const btn = document.getElementById('generate-keys-btn');
   const label = document.getElementById('generate-btn-label');
   btn.disabled = true;
-  const prevText = label.textContent;
   label.textContent = `Membangkitkan Kunci ${modulusLength}-bit...`;
+
+  // Kosongkan tampilan kunci lama selama kunci baru dibuat
+  AppState.wcKeyPair = null;
+  updatePipelineStatus({ keyReady: false });
+  document.getElementById('wc-public-pem').textContent = '';
+  document.getElementById('wc-private-pem').textContent = '';
+  document.getElementById('wc-key-meta').textContent = 'Sedang membangkitkan...';
 
   try {
     const algorithm =
@@ -159,6 +167,9 @@ async function generateWebCryptoKeys() {
     const spkiBuffer = await crypto.subtle.exportKey('spki', keyPair.publicKey);
     const pkcs8Buffer = await crypto.subtle.exportKey('pkcs8', keyPair.privateKey);
 
+    // Jika pilihan diganti lagi saat proses berjalan, abaikan hasil yang sudah usang
+    if (runId !== AppState.keyGenRun) return;
+
     const publicPem = formatPem(arrayBufferToBase64(spkiBuffer), 'PUBLIC KEY');
     const privatePem = formatPem(arrayBufferToBase64(pkcs8Buffer), 'PRIVATE KEY');
 
@@ -179,11 +190,15 @@ async function generateWebCryptoKeys() {
     updatePipelineStatus({ keyReady: true });
     showToast(`Pasangan kunci ${modulusLength}-bit (${scheme}) berhasil dibuat.`, 'success');
   } catch (err) {
+    if (runId !== AppState.keyGenRun) return;
     console.error(err);
+    document.getElementById('wc-key-meta').textContent = 'Gagal dibangkitkan';
     showToast('Gagal membangkitkan kunci Web Crypto: ' + err.message, 'error');
   } finally {
-    btn.disabled = false;
-    label.textContent = prevText;
+    if (runId === AppState.keyGenRun) {
+      btn.disabled = false;
+      label.textContent = 'Bangkitkan Pasangan Kunci RSA';
+    }
   }
 }
 
@@ -209,7 +224,7 @@ async function handleSignMessage() {
   const sha256Hex = await computeSha256Hex(message);
 
   if (!AppState.wcKeyPair) {
-    showToast('Silakan bangkitkan kunci Web Crypto terlebih dahulu di Tab 1.', 'error');
+    showToast('Pilih panjang kunci dan skema di Tab 1 terlebih dahulu untuk membuat kunci.', 'error');
     switchTab('keys');
     return;
   }
@@ -464,6 +479,10 @@ document.addEventListener('DOMContentLoaded', () => {
   // Generate keys button
   document.getElementById('generate-keys-btn').addEventListener('click', generateWebCryptoKeys);
 
+  // Kunci dibangkitkan otomatis saat panjang kunci atau skema diganti
+  document.getElementById('key-size-select').addEventListener('change', generateWebCryptoKeys);
+  document.getElementById('scheme-select').addEventListener('change', generateWebCryptoKeys);
+
   // Live SHA-256 hash on message typing
   document.getElementById('message-input').addEventListener('input', refreshLiveHash);
 
@@ -502,7 +521,7 @@ document.addEventListener('DOMContentLoaded', () => {
     btn.addEventListener('click', () => copyFromElement(btn.dataset.copyTarget));
   });
 
-  // Hitung hash awal & bangkitkan kunci awal Web Crypto agar siap dicoba
+  // Hitung hash awal. Kunci sengaja TIDAK dibangkitkan di sini:
+  // kolom Public/Private Key dikosongkan sampai pengguna memilih panjang kunci/skema.
   refreshLiveHash();
-  generateWebCryptoKeys();
 });
