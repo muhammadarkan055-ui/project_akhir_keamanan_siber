@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab Tanda Tangan Digital RSA — Pengantar Keamanan Siber</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    rel="stylesheet"
+  />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            navy: {
+              950: '#060a14',
+              900: '#0b1222',
+              850: '#0f182e',
+              800: '#14203b',
+            },
+          },
+        },
+      },
+    };
+  </script>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="min-h-screen bg-navy-950 text-slate-100 antialiased selection:bg-sky-500/30 selection:text-sky-200">
+  <!-- Toast / Status Banner Container (Non-alert feedback) -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full px-4 sm:px-0 pointer-events-none"></div>
+
+  <!-- Top Navigation Header -->
+  <header class="sticky top-0 z-30 border-b border-slate-800/80 bg-navy-950/90 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div class="flex items-start sm:items-center gap-3.5">
+          <div class="p-2.5 rounded-xl bg-sky-500/10 border border-sky-500/30 text-sky-400 shrink-0">
+            <!-- Shield / Signature SVG Icon -->
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z" />
+            </svg>
+          </div>
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs font-mono uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-blue-500/15 text-blue-300 border border-blue-500/30">
+                Project Akhir Keamanan Cyber
+              </span>
+              <span id="active-engine-badge" class="text-xs font-mono px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                Mode: Web Crypto (RSA-PSS / PKCS#1)
+              </span>
+            </div>
+            <h1 class="text-lg sm:text-xl font-bold text-white mt-1">
+              Laboratorium Tanda Tangan Digital RSA
+            </h1>
+          </div>
+        </div>
+
+        <!-- Quick Pipeline Status Pills -->
+        <div class="flex items-center gap-2 text-xs font-mono overflow-x-auto pb-1 md:pb-0">
+          <span id="status-key-pill" class="px-3 py-1.5 rounded-lg border border-slate-800 bg-navy-900 text-slate-400 whitespace-nowrap">
+            1. Kunci: Belum Ada
+          </span>
+          <span class="text-slate-600">→</span>
+          <span id="status-sig-pill" class="px-3 py-1.5 rounded-lg border border-slate-800 bg-navy-900 text-slate-400 whitespace-nowrap">
+            2. Tanda Tangan: Kosong
+          </span>
+          <span class="text-slate-600">→</span>
+          <span id="status-ver-pill" class="px-3 py-1.5 rounded-lg border border-slate-800 bg-navy-900 text-slate-400 whitespace-nowrap">
+            3. Verifikasi: Menunggu
+          </span>
+        </div>
+      </div>
+
+      <!-- Primary Workspace Tabs -->
+      <nav aria-label="Navigasi Modul Praktikum" class="mt-4 flex gap-2 overflow-x-auto pb-1">
+        <button
+          type="button"
+          data-tab="keys"
+          class="tab-btn flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all border whitespace-nowrap bg-sky-500/15 text-sky-300 border-sky-500/40"
+        >
+          <span>1. Pembangkitan Kunci</span>
+        </button>
+        <button
+          type="button"
+          data-tab="sign"
+          class="tab-btn flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all border whitespace-nowrap bg-navy-900/70 text-slate-400 border-slate-800 hover:text-slate-200 hover:border-slate-700"
+        >
+          <span>2. Penandatanganan Pesan</span>
+        </button>
+        <button
+          type="button"
+          data-tab="verify"
+          class="tab-btn flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all border whitespace-nowrap bg-navy-900/70 text-slate-400 border-slate-800 hover:text-slate-200 hover:border-slate-700"
+        >
+          <span>3. Verifikasi & Deteksi Manipulasi</span>
+        </button>
+        <button
+          type="button"
+          data-tab="variants"
+          class="tab-btn flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all border whitespace-nowrap bg-navy-900/70 text-slate-400 border-slate-800 hover:text-slate-200 hover:border-slate-700"
+        >
+          <span>4. Jenis & Varian RSA</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8">
+    <!-- ===================================================================== -->
+    <!-- TAB 1: KEY GENERATION (WEB CRYPTO API)                                -->
+    <!-- ===================================================================== -->
+    <section id="panel-keys" class="tab-panel space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Left Column: Mode & Parameters -->
+        <div class="lg:col-span-5 space-y-5">
+          <div class="rounded-2xl bg-navy-900 border border-slate-800/90 p-5 sm:p-6 space-y-5 shadow-lg">
+            <div>
+              <h2 class="text-base sm:text-lg font-semibold text-white">Parameter Kunci RSA</h2>
+              <p class="text-xs sm:text-sm text-slate-400 mt-1">
+                Menggunakan <strong>Web Crypto API</strong> sesuai standar kriptografi nyata (2048/3072/4096-bit).
+              </p>
+            </div>
+
+            <div class="p-3.5 rounded-xl border bg-sky-500/15 border-sky-500/50 text-white">
+              <div class="text-xs font-mono uppercase text-sky-300 font-semibold">Produksi / Standar</div>
+              <div class="text-sm font-semibold mt-0.5">Web Crypto API</div>
+              <p class="text-xs text-slate-300/80 mt-1">Kunci 2048/3072/4096-bit, RSA-PSS &amp; PKCS#1 v1.5.</p>
+            </div>
+
+            <!-- Web Crypto Options -->
+            <div id="webcrypto-controls" class="space-y-4 pt-2 border-t border-slate-800/80">
+              <div>
+                <label for="key-size-select" class="block text-xs font-medium text-slate-300 mb-1.5">
+                  Panjang Kunci Modulus (Bits)
+                </label>
+                <select
+                  id="key-size-select"
+                  class="w-full rounded-xl bg-navy-950 border border-slate-700/80 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-sky-500"
+                >
+                  <option value="2048" selected>2048-bit (Standar Industri Umum)</option>
+                  <option value="3072">3072-bit (Keamanan Jangka Menengah-Panjang)</option>
+                  <option value="4096">4096-bit (Keamanan Tinggi, Generasi Lebih Lambat)</option>
+                </select>
+              </div>
+
+              <div>
+                <label for="scheme-select" class="block text-xs font-medium text-slate-300 mb-1.5">
+                  Skema Tanda Tangan Digital
+                </label>
+                <select
+                  id="scheme-select"
+                  class="w-full rounded-xl bg-navy-950 border border-slate-700/80 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-sky-500"
+                >
+                  <option value="RSA-PSS" selected>RSA-PSS (SHA-256) — Probabilistik &amp; Modern</option>
+                  <option value="RSASSA-PKCS1-v1_5">RSASSA-PKCS1-v1_5 (SHA-256) — Deterministik Klasik</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Generate Action Button -->
+            <button
+              type="button"
+              id="generate-keys-btn"
+              class="w-full py-3 px-4 rounded-xl font-semibold text-sm text-white bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 shadow-lg shadow-sky-950/60 transition flex items-center justify-center gap-2"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 5.25a3 3 0 013 3m3 0a6 6 0 01-7.029 5.912c-.563-.097-1.159.026-1.563.43L10.5 17.25H8.25v2.25H6v2.25H2.25v-2.818c0-.597.237-1.17.659-1.591l6.499-6.499c.404-.404.527-1 .43-1.563A6 6 0 1121.75 8.25z" />
+              </svg>
+              <span id="generate-btn-label">Bangkitkan Pasangan Kunci RSA</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Right Column: Key Inspector -->
+        <div class="lg:col-span-7 space-y-5">
+          <!-- Web Crypto Key Inspector -->
+          <div id="webcrypto-key-display" class="rounded-2xl bg-navy-900 border border-slate-800/90 p-5 sm:p-6 space-y-4 shadow-lg">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="text-base sm:text-lg font-semibold text-white">Hasil Kunci Web Crypto API</h3>
+                <p class="text-xs text-slate-400">
+                  Kunci Privat disimpan di memori sesi untuk menandatangani; Kunci Publik dipakai untuk memverifikasi.
+                </p>
+              </div>
+              <span id="wc-key-meta" class="text-xs font-mono px-2.5 py-1 rounded-lg bg-slate-800/90 text-slate-300">
+                Belum dibangkitkan
+              </span>
+            </div>
+
+            <div class="space-y-3">
+              <div>
+                <div class="flex items-center justify-between mb-1">
+                  <span class="text-xs font-mono uppercase tracking-wider text-emerald-400">Public Key (SPKI PEM)</span>
+                  <button
+                    type="button"
+                    data-copy-target="wc-public-pem"
+                    class="copy-btn text-xs text-sky-400 hover:text-sky-300 font-medium"
+                  >
+                    Salin PEM
+                  </button>
+                </div>
+                <pre
+                  id="wc-public-pem"
+                  class="p-3.5 rounded-xl bg-navy-950 border border-slate-800 text-xs font-mono text-emerald-200/90 overflow-x-auto max-h-36"
+                >Klik "Bangkitkan Pasangan Kunci RSA" untuk membuat Public Key.</pre>
+              </div>
+
+              <div>
+                <div class="flex items-center justify-between mb-1">
+                  <span class="text-xs font-mono uppercase tracking-wider text-rose-400">Private Key (PKCS#8 PEM — Rahasia)</span>
+                  <button
+                    type="button"
+                    data-copy-target="wc-private-pem"
+                    class="copy-btn text-xs text-sky-400 hover:text-sky-300 font-medium"
+                  >
+                    Salin PEM
+                  </button>
+                </div>
+                <pre
+                  id="wc-private-pem"
+                  class="p-3.5 rounded-xl bg-navy-950 border border-slate-800 text-xs font-mono text-rose-200/80 overflow-x-auto max-h-36"
+                >Klik "Bangkitkan Pasangan Kunci RSA" untuk membuat Private Key.</pre>
+              </div>
+            </div>
+          </div>
+
+          <!-- Educational Flow Card -->
+          <div class="rounded-2xl bg-navy-900/80 border border-slate-800/80 p-5">
+            <h4 class="text-sm font-semibold text-sky-300 mb-2">Mengapa Tanda Tangan Digital Menggunakan Private Key?</h4>
+            <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+              Dalam kriptografi asimetris RSA, <strong>Private Key</strong> hanya dimiliki oleh penandatangan (pengirim), sedangkan <strong>Public Key</strong> dapat dibagikan secara luas. Saat pengirim menandatangani <em>hash</em> pesan dengan Private Key, siapa pun yang memiliki Public Key dapat memverifikasi bahwa tanda tangan tersebut benar-benar berasal dari pemegang Private Key dan isi pesan tidak berubah (<strong>Autentikasi &amp; Integritas</strong>, serta mendukung <strong>Non-Repudiation</strong>).
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 2: SIGN MESSAGE                                                   -->
+    <!-- ===================================================================== -->
+    <section id="panel-sign" class="tab-panel hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Input & Signing Controls -->
+        <div class="lg:col-span-6 rounded-2xl bg-navy-900 border border-slate-800/90 p-5 sm:p-6 space-y-4 shadow-lg">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base sm:text-lg font-semibold text-white">Input Pesan / Dokumen</h2>
+              <p class="text-xs text-slate-400 mt-0.5">
+                Sistem akan menghitung digest SHA-256 dari pesan dan menandatanganinya menggunakan kunci aktif.
+              </p>
+            </div>
+            <button
+              type="button"
+              id="sample-msg-btn"
+              class="text-xs font-mono px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 transition shrink-0"
+            >
+              Isi Contoh Dokumen
+            </button>
+          </div>
+
+          <div>
+            <label for="signer-name-input" class="block text-xs font-medium text-slate-300 mb-1">
+              Identitas Penandatangan (Metadata)
+            </label>
+            <input
+              id="signer-name-input"
+              type="text"
+              value="Mahasiswa Informatika Sem 5 - Lab Keamanan Siber"
+              class="w-full rounded-xl bg-navy-950 border border-slate-700/80 px-3.5 py-2 text-sm text-white focus:outline-none focus:border-sky-500"
+            />
+          </div>
+
+          <div>
+            <label for="message-input" class="block text-xs font-medium text-slate-300 mb-1">
+              Isi Pesan / Kontrak / Laporan
+            </label>
+            <textarea
+              id="message-input"
+              rows="6"
+              class="w-full rounded-xl bg-navy-950 border border-slate-700/80 p-3.5 text-sm font-mono text-slate-100 focus:outline-none focus:border-sky-500 leading-relaxed"
+              placeholder="Ketik pesan atau dokumen yang ingin ditandatangani..."
+            >Dokumen Tugas Praktikum: Implementasi Tanda Tangan Digital RSA pada mata kuliah Pengantar Keamanan Siber. Integritas data harus terjaga.</textarea>
+          </div>
+
+          <!-- Live SHA-256 Digest Preview -->
+          <div class="p-3.5 rounded-xl bg-navy-950 border border-slate-800 space-y-1">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-mono uppercase text-sky-400">Digest Pesan (SHA-256 Hex)</span>
+              <span class="text-[11px] font-mono text-slate-500">256-bit Hash</span>
+            </div>
+            <div id="live-msg-hash" class="text-xs font-mono text-slate-300 break-all">
+              Menghitung hash...
+            </div>
+          </div>
+
+          <button
+            type="button"
+            id="sign-message-btn"
+            class="w-full py-3 px-4 rounded-xl font-semibold text-sm text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 shadow-lg shadow-emerald-950/50 transition flex items-center justify-center gap-2"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125" />
+            </svg>
+            <span>Tandatangani Pesan Sekarang</span>
+          </button>
+        </div>
+
+        <!-- Output Signature & Step-by-Step Flow -->
+        <div class="lg:col-span-6 rounded-2xl bg-navy-900 border border-slate-800/90 p-5 sm:p-6 space-y-4 shadow-lg">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-base sm:text-lg font-semibold text-white">Keluaran Tanda Tangan Digital</h3>
+              <p class="text-xs text-slate-400">
+                Ekspor paket tanda tangan dalam format JSON atau salin nilai tanda tangan.
+              </p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                data-copy-target="signature-json-output"
+                class="copy-btn text-xs px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 font-medium transition"
+              >
+                Salin JSON
+              </button>
+              <button
+                type="button"
+                id="download-sig-json-btn"
+                class="text-xs px-3 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-300 font-medium transition"
+              >
+                Unduh .JSON
+              </button>
+            </div>
+          </div>
+
+          <!-- Step-by-step signing explanation -->
+          <div id="sign-steps-box" class="p-3.5 rounded-xl bg-navy-950 border border-slate-800 text-xs font-mono text-slate-300 space-y-1.5 leading-relaxed">
+            Langkah penandatanganan akan muncul di sini setelah Anda menekan tombol "Tandatangani Pesan Sekarang".
+          </div>
+
+          <div>
+            <label for="signature-json-output" class="block text-xs font-mono uppercase text-emerald-400 mb-1.5">
+              Paket Tanda Tangan Digital (JSON)
+            </label>
+            <textarea
+              id="signature-json-output"
+              rows="9"
+              readonly
+              class="w-full rounded-xl bg-navy-950 border border-slate-800 p-3.5 text-xs font-mono text-emerald-200/90 focus:outline-none leading-relaxed"
+              placeholder='{"status": "Belum ada tanda tangan"}'
+            ></textarea>
+          </div>
+
+          <div class="flex items-center justify-between pt-1">
+            <span class="text-xs text-slate-400">Siap menguji keaslian pesan?</span>
+            <button
+              type="button"
+              id="go-to-verify-btn"
+              class="text-xs font-semibold text-sky-400 hover:text-sky-300 underline underline-offset-4"
+            >
+              Lanjut ke Tab Verifikasi →
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 3: VERIFY SIGNATURE & TAMPER DETECTION                            -->
+    <!-- ===================================================================== -->
+    <section id="panel-verify" class="tab-panel hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Verification Inputs -->
+        <div class="lg:col-span-6 rounded-2xl bg-navy-900 border border-slate-800/90 p-5 sm:p-6 space-y-4 shadow-lg">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base sm:text-lg font-semibold text-white">Verifikasi &amp; Simulasi Manipulasi (Tampering)</h2>
+              <p class="text-xs text-slate-400 mt-0.5">
+                Ubah satu karakter saja pada pesan untuk melihat bagaimana tanda tangan digital mendeteksi perubahan.
+              </p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+            <button
+              type="button"
+              id="simulate-tamper-btn"
+              class="text-xs font-mono px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 transition"
+            >
+              Simulasi Ubah Pesan
+            </button>
+            <button
+              type="button"
+              id="restore-message-btn"
+              class="text-xs font-mono px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 transition"
+            >
+              Pulihkan Pesan Asli
+            </button>
+            </div>
+          </div>
+
+          <div>
+            <label for="verify-message-input" class="block text-xs font-medium text-slate-300 mb-1">
+              Pesan yang Diterima untuk Diverifikasi
+            </label>
+            <textarea
+              id="verify-message-input"
+              rows="5"
+              class="w-full rounded-xl bg-navy-950 border border-slate-700/80 p-3.5 text-sm font-mono text-slate-100 focus:outline-none focus:border-sky-500 leading-relaxed"
+              placeholder="Pesan yang akan diverifikasi..."
+            ></textarea>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label for="verify-signature-input" class="text-xs font-medium text-slate-300">
+                Data Tanda Tangan (JSON atau Nilai Signature Saja)
+              </label>
+              <button
+                type="button"
+                id="load-latest-sig-btn"
+                class="text-xs text-sky-400 hover:text-sky-300 font-mono"
+              >
+                Muat Tanda Tangan Terakhir
+              </button>
+            </div>
+            <textarea
+              id="verify-signature-input"
+              rows="6"
+              class="w-full rounded-xl bg-navy-950 border border-slate-700/80 p-3.5 text-xs font-mono text-slate-200 focus:outline-none focus:border-sky-500 leading-relaxed"
+              placeholder="Tempelkan JSON tanda tangan digital atau nilai signature di sini..."
+            ></textarea>
+          </div>
+
+          <button
+            type="button"
+            id="verify-signature-btn"
+            class="w-full py-3 px-4 rounded-xl font-semibold text-sm text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 shadow-lg shadow-blue-950/60 transition flex items-center justify-center gap-2"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <span>Verifikasi Tanda Tangan Digital</span>
+          </button>
+        </div>
+
+        <!-- Live Verification Status & Hash Comparison -->
+        <div class="lg:col-span-6 rounded-2xl bg-navy-900 border border-slate-800/90 p-5 sm:p-6 space-y-4 shadow-lg">
+          <h3 class="text-base sm:text-lg font-semibold text-white">Hasil Verifikasi &amp; Analisis Integritas</h3>
+
+          <!-- Verdict Banner -->
+          <div
+            id="verification-verdict-box"
+            class="p-4 rounded-xl bg-navy-950 border border-slate-800 text-slate-300 transition-all"
+          >
+            <div class="text-xs font-mono uppercase tracking-wider text-slate-400">Status Verifikasi</div>
+            <div class="text-base font-bold text-white mt-1">Belum Diverifikasi</div>
+            <p class="text-xs text-slate-400 mt-1">
+              Masukkan pesan dan tanda tangan digital, lalu klik tombol "Verifikasi Tanda Tangan Digital".
+            </p>
+          </div>
+
+          <!-- Hash Comparison Grid -->
+          <div class="grid grid-cols-1 gap-3">
+            <div class="p-3.5 rounded-xl bg-navy-950 border border-slate-800">
+              <div class="text-xs font-mono uppercase text-sky-400">Hash SHA-256 Pesan Saat Ini (Diverifikasi)</div>
+              <div id="verify-current-hash" class="text-xs font-mono text-slate-200 break-all mt-1">-</div>
+            </div>
+
+            <div class="p-3.5 rounded-xl bg-navy-950 border border-slate-800">
+              <div class="text-xs font-mono uppercase text-amber-300">Hash / Digest Referensi Saat Penandatanganan</div>
+              <div id="verify-original-hash" class="text-xs font-mono text-slate-300 break-all mt-1">-</div>
+            </div>
+          </div>
+
+          <!-- Detailed Step-by-Step Verification Log -->
+          <div id="verify-steps-box" class="p-4 rounded-xl bg-navy-950 border border-slate-800 text-xs font-mono text-slate-300 space-y-1.5 leading-relaxed">
+            Detail proses verifikasi kriptografis akan ditampilkan di sini.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 4: EDUCATIONAL RSA TYPES & VARIANTS                               -->
+    <!-- ===================================================================== -->
+    <section id="panel-variants" class="tab-panel hidden space-y-6">
+      <div class="rounded-2xl bg-navy-900 border border-slate-800/90 p-5 sm:p-6 shadow-lg">
+        <h2 class="text-lg sm:text-xl font-bold text-white">
+          Jenis &amp; Varian RSA dalam Keamanan Siber
+        </h2>
+        <p class="text-xs sm:text-sm text-slate-300 mt-1.5 leading-relaxed max-w-4xl">
+          Walaupun konsep dasar RSA bertumpu pada pemfaktoran bilangan prima besar (<code class="text-sky-300">n = p × q</code>), implementasi modern menggunakan skema padding, optimasi matematika, dan protokol khusus untuk mencegah serangan kriptanalisis seperti <em>chosen-message attack</em>, <em>existential forgery</em>, atau pelacakan identitas.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <!-- Variant 1: PKCS#1 v1.5 -->
+        <article class="rounded-2xl bg-navy-900 border border-slate-800/90 p-5 sm:p-6 flex flex-col justify-between space-y-4 shadow-lg">
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-mono px-2.5 py-1 rounded-full bg-blue-500/15 text-blue-300 border border-blue-500/30">
+                RSASSA-PKCS1-v1_5
+              </span>
+              <span class="text-xs font-mono text-slate-400">Deterministik</span>
+            </div>
+            <h3 class="text-base sm:text-lg font-semibold text-white">
+              1. Standard RSA Signing (PKCS#1 v1.5)
+            </h3>
+            <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+              Menggabungkan <em>digest</em> hash pesan dengan struktur padding tetap (<code class="font-mono text-sky-300">0x00 || 0x01 || 0xFF... || 0x00 || DigestInfo</code>) sebelum dipangkatkan dengan eksponen privat <code class="font-mono text-rose-300">d</code>.
+            </p>
+            <ul class="text-xs text-slate-300 space-y-1.5 list-disc pl-4">
+              <li><strong>Kelebihan:</strong> Kompatibilitas sangat luas pada sistem lama (legacy), sertifikat X.509, dan protokol klasik.</li>
+              <li><strong>Catatan Keamanan:</strong> Bersifat deterministik (input sama menghasilkan tanda tangan identik) sehingga lebih rentan pada analisis eksponen publik kecil jika padding kurang hati-hati.</li>
+            </ul>
+          </div>
+          <div class="p-3 rounded-xl bg-navy-950 border border-slate-800 text-xs font-mono text-slate-400">
+            s = (EM)<sup>d</sup> mod n &nbsp;|&nbsp; EM = Pad<sub>PKCS1-v1_5</sub>(Hash(m))
+          </div>
+        </article>
+
+        <!-- Variant 2: RSA-PSS -->
+        <article class="rounded-2xl bg-navy-900 border border-sky-500/30 p-5 sm:p-6 flex flex-col justify-between space-y-4 shadow-lg">
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-mono px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                RSA-PSS (Probabilistic Signature Scheme)
+              </span>
+              <span class="text-xs font-mono text-emerald-300">Direkomendasikan</span>
+            </div>
+            <h3 class="text-base sm:text-lg font-semibold text-white">
+              2. Probabilistic RSA-PSS
+            </h3>
+            <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+              Menambahkan nilai acak (<code class="font-mono text-sky-300">salt</code>) dan fungsi <em>Mask Generation Function</em> (MGF1) pada proses encoding sebelum operasi eksponensial RSA.
+            </p>
+            <ul class="text-xs text-slate-300 space-y-1.5 list-disc pl-4">
+              <li><strong>Kelebihan:</strong> Memiliki bukti keamanan kriptografis yang lebih kuat dan menghasilkan tanda tangan berbeda tiap kali menandatangani pesan yang sama.</li>
+              <li><strong>Penggunaan:</strong> TLS 1.3, standar kriptografi modern, dan praktik terbaik keamanan siber saat ini.</li>
+            </ul>
+          </div>
+          <div class="p-3 rounded-xl bg-navy-950 border border-slate-800 text-xs font-mono text-emerald-200/90">
+            s = (EM(m, salt))<sup>d</sup> mod n &nbsp;(Variasi salt tiap tanda tangan)
+          </div>
+        </article>
+
+        <!-- Variant 3: Blind Signatures -->
+        <article class="rounded-2xl bg-navy-900 border border-slate-800/90 p-5 sm:p-6 flex flex-col justify-between space-y-4 shadow-lg">
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-mono px-2.5 py-1 rounded-full bg-purple-500/15 text-purple-300 border border-purple-500/30">
+                Chaumian Blind RSA
+              </span>
+              <span class="text-xs font-mono text-purple-300">Privasi / Anonimitas</span>
+            </div>
+            <h3 class="text-base sm:text-lg font-semibold text-white">
+              3. Blind Signatures (Tanda Tangan Buta)
+            </h3>
+            <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+              Pengirim mengaburkan pesan menggunakan faktor acak <code class="font-mono text-sky-300">r</code> (<code class="font-mono">m' = m · r<sup>e</sup> mod n</code>) sebelum dikirim ke penandatangan. Penandatangan menandatangani <code class="font-mono">m'</code> tanpa mengetahui isi aslinya, lalu pengirim membuka "kebutaan" (<code class="font-mono">s = s' · r⁻¹ mod n</code>).
+            </p>
+            <ul class="text-xs text-slate-300 space-y-1.5 list-disc pl-4">
+              <li><strong>Kegunaan:</strong> E-voting rahasia, kredensial anonim, dan sistem privasi digital.</li>
+              <li><strong>Keunggulan:</strong> Memisahkan keabsahan tanda tangan dari pelacakan identitas subjek.</li>
+            </ul>
+          </div>
+          <div class="p-3 rounded-xl bg-navy-950 border border-slate-800 text-xs font-mono text-purple-200/90">
+            m' = m·r<sup>e</sup> mod n → s' = (m')<sup>d</sup> mod n → s = s'·r⁻¹ mod n
+          </div>
+        </article>
+
+        <!-- Variant 4: Multi-Prime & CRT -->
+        <article class="rounded-2xl bg-navy-900 border border-slate-800/90 p-5 sm:p-6 flex flex-col justify-between space-y-4 shadow-lg">
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-mono px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                CRT &amp; Multi-Prime RSA
+              </span>
+              <span class="text-xs font-mono text-amber-300">Optimasi Performa</span>
+            </div>
+            <h3 class="text-base sm:text-lg font-semibold text-white">
+              4. Multi-Prime &amp; CRT Optimization (Chinese Remainder Theorem)
+            </h3>
+            <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+              <strong>CRT</strong> menghitung eksponensiasi privat modulo <code class="font-mono text-sky-300">p</code> dan <code class="font-mono text-sky-300">q</code> secara terpisah lalu menggabungkannya dengan Teorema Sisa Tiongkok—mempercepat penandatanganan hingga ~4x. <strong>Multi-Prime RSA</strong> menggunakan tiga atau lebih prima (<code class="font-mono">p, q, r, ...</code>).
+            </p>
+            <ul class="text-xs text-slate-300 space-y-1.5 list-disc pl-4">
+              <li><strong>Kegunaan:</strong> Server TLS bertrafik tinggi, HSM (Hardware Security Module), dan perangkat berdaya terbatas.</li>
+              <li><strong>Catatan:</strong> Perlu perlindungan <em>fault-attack countermeasure</em> pada implementasi CRT.</li>
+            </ul>
+          </div>
+          <div class="p-3 rounded-xl bg-navy-950 border border-slate-800 text-xs font-mono text-amber-200/90">
+            m<sub>p</sub> = s<sup>d mod (p-1)</sup> mod p &nbsp;|&nbsp; m<sub>q</sub> = s<sup>d mod (q-1)</sup> mod q
+          </div>
+        </article>
+      </div>
+
+      <!-- Comparison Table -->
+      <div class="rounded-2xl bg-navy-900 border border-slate-800/90 p-5 sm:p-6 shadow-lg overflow-x-auto">
+        <h3 class="text-base sm:text-lg font-semibold text-white mb-4">Ringkasan Perbandingan Skema RSA</h3>
+        <table class="w-full text-left border-collapse text-xs sm:text-sm">
+          <thead>
+            <tr class="border-b border-slate-800 text-slate-400 font-mono text-xs">
+              <th class="py-3 pr-4">Varian / Skema</th>
+              <th class="py-3 px-4">Sifat Output</th>
+              <th class="py-3 px-4">Fokus Utama</th>
+              <th class="py-3 pl-4">Kasus Penggunaan</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-800/70 text-slate-200">
+            <tr>
+              <td class="py-3 pr-4 font-mono text-sky-300">RSASSA-PKCS1-v1_5</td>
+              <td class="py-3 px-4">Deterministik</td>
+              <td class="py-3 px-4">Kompatibilitas standar lama</td>
+              <td class="py-3 pl-4 text-slate-400">Sertifikat lama, JWT/legacy API</td>
+            </tr>
+            <tr>
+              <td class="py-3 pr-4 font-mono text-emerald-300">RSA-PSS</td>
+              <td class="py-3 px-4">Probabilistik (Salt)</td>
+              <td class="py-3 px-4">Ketahanan kriptografis modern</td>
+              <td class="py-3 pl-4 text-slate-400">TLS 1.3, sistem tanda tangan modern</td>
+            </tr>
+            <tr>
+              <td class="py-3 pr-4 font-mono text-purple-300">Blind RSA</td>
+              <td class="py-3 px-4">Probabilistik (Blinding)</td>
+              <td class="py-3 px-4">Anonimitas &amp; privasi pengirim</td>
+              <td class="py-3 pl-4 text-slate-400">E-voting, token privasi</td>
+            </tr>
+            <tr>
+              <td class="py-3 pr-4 font-mono text-amber-300">CRT / Multi-Prime</td>
+              <td class="py-3 px-4">Tergantung padding</td>
+              <td class="py-3 px-4">Kecepatan komputasi &amp; efisiensi</td>
+              <td class="py-3 pl-4 text-slate-400">HSM, server berkapasitas tinggi</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- PENJELASAN LENGKAP & RINGKASAN TEORI (BAGIAN AKHIR HALAMAN)          -->
+    <!-- ===================================================================== -->
+    <section
+      id="penjelasan-lengkap-rsa"
+      aria-labelledby="heading-penjelasan-lengkap"
+      class="rounded-2xl bg-navy-900 border border-slate-800/90 p-5 sm:p-7 lg:p-8 space-y-6 shadow-xl"
+    >
+      <div class="border-b border-slate-800/90 pb-5 space-y-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs font-mono uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">
+            Ringkasan Teori &amp; Panduan Tugas
+          </span>
+          <span class="text-xs font-mono text-slate-400">
+            Pengantar Keamanan Siber • Informatika Sem 5
+          </span>
+        </div>
+        <h2 id="heading-penjelasan-lengkap" class="text-xl sm:text-2xl font-bold text-white">
+          Penjelasan Lengkap &amp; Ringkasan Teori Tanda Tangan Digital RSA
+        </h2>
+        <p class="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-4xl">
+          Bagian penutup ini merangkum alur kerja tanda tangan digital berbasis RSA, alasan kriptografis di balik penggunaan fungsi hash, perbedaan berbagai jenis/varian RSA, jaminan keamanan utama, serta catatan praktis untuk keperluan kuliah dan implementasi nyata.
+        </p>
+      </div>
+
+      <!-- 1. Cara Kerja Tanda Tangan Digital RSA Langkah demi Langkah -->
+      <div class="space-y-3">
+        <h3 class="text-base sm:text-lg font-semibold text-sky-300">
+          1. Cara Kerja Tanda Tangan Digital RSA (Langkah demi Langkah)
+        </h3>
+        <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+          Tanda tangan digital RSA memanfaatkan sepasang kunci asimetris—<strong>Private Key</strong> (rahasia, hanya dipegang penandatangan) dan <strong>Public Key</strong> (terbuka, dapat dibagikan kepada siapa saja)—yang dibangkitkan dari bilangan prima besar <code class="text-sky-300">p</code> dan <code class="text-sky-300">q</code> dengan modulus <code class="text-sky-300">n = p × q</code>, totient <code class="text-amber-300">φ(n) = (p - 1)(q - 1)</code>, eksponen publik <code class="text-emerald-300">e</code>, serta eksponen privat <code class="text-rose-300">d ≡ e⁻¹ (mod φ(n))</code>.
+        </p>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
+          <div class="rounded-xl bg-navy-950 border border-slate-800 p-4 space-y-1.5">
+            <div class="text-xs font-mono uppercase text-sky-400 font-semibold">Tahap 1 • Hashing Pesan</div>
+            <div class="text-sm font-semibold text-white">Membentuk Digest Kriptografis</div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              Pesan atau dokumen dialirkan ke fungsi hash kriptografis (seperti <strong>SHA-256</strong>) untuk menghasilkan ringkasan tetap (<em>message digest</em>) sepanjang 256-bit. Perubahan kecil pada pesan akan mengubah <em>digest</em> secara drastis.
+            </p>
+          </div>
+
+          <div class="rounded-xl bg-navy-950 border border-slate-800 p-4 space-y-1.5">
+            <div class="text-xs font-mono uppercase text-emerald-400 font-semibold">Tahap 2 • Signing (Private Key)</div>
+            <div class="text-sm font-semibold text-white">Menandatangani dengan Kunci Privat</div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              Penandatangan memproses <em>digest</em> (setelah skema <em>padding</em> seperti PSS atau PKCS#1 v1.5) menggunakan <strong>Private Key</strong> (<code class="text-rose-300">s = EM<sup>d</sup> mod n</code> pada model matematis dasar). Hasilnya berupa tanda tangan digital yang dikirim bersama pesan asli.
+            </p>
+          </div>
+
+          <div class="rounded-xl bg-navy-950 border border-slate-800 p-4 space-y-1.5">
+            <div class="text-xs font-mono uppercase text-indigo-400 font-semibold">Tahap 3 • Verification (Public Key)</div>
+            <div class="text-sm font-semibold text-white">Memverifikasi dengan Kunci Publik</div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              Penerima menghitung ulang hash SHA-256 dari pesan yang diterima dan memeriksa tanda tangan menggunakan <strong>Public Key</strong> (<code class="text-emerald-300">s<sup>e</sup> mod n</code> / validasi padding). Jika cocok, keaslian dan integritas pesan dinyatakan <strong>VALID</strong>.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. Mengapa Menandatangani Hash Pesan, Bukan Pesan Mentah? -->
+      <div class="rounded-xl bg-navy-950/90 border border-slate-800 p-4 sm:p-5 space-y-2.5">
+        <h3 class="text-base sm:text-lg font-semibold text-sky-300">
+          2. Mengapa yang Ditandatangani adalah Hash Pesan, Bukan Pesan Mentah Secara Langsung?
+        </h3>
+        <ul class="text-xs sm:text-sm text-slate-300 space-y-2 list-disc pl-5 leading-relaxed">
+          <li>
+            <strong>Efisiensi Komputasi:</strong> Operasi eksponensiasi modular RSA relatif berat untuk data berukuran besar. Melakukan <em>signing</em> langsung pada dokumen puluhan megabyte akan sangat lambat, sedangkan <em>hash</em> mereduksinya menjadi ukuran ringkas yang cepat diproses.
+          </li>
+          <li>
+            <strong>Ukuran Blok Tetap &amp; Batas Modulus:</strong> Nilai numerik RSA harus berada dalam batas modulus <code class="text-sky-300">n</code>. Fungsi hash menghasilkan <em>digest</em> berpanjang tetap sehingga memudahkan penyelarasan dengan format <em>padding</em> sebelum operasi RSA.
+          </li>
+          <li>
+            <strong>Keamanan &amp; Pencegahan Pemalsuan (Anti-Forging):</strong> Menandatangani pesan mentah tanpa <em>padding</em> dan <em>hashing</em> membuka celah serangan matematis (seperti sifat multiplikatif mentah <code class="text-amber-300">(m₁·m₂)<sup>d</sup> ≡ m₁<sup>d</sup>·m₂<sup>d</sup> (mod n)</code> atau <em>existential forgery</em>). Fungsi hash yang <em>collision-resistant</em> mengikat tanda tangan secara kuat pada isi pesan tertentu.
+          </li>
+        </ul>
+      </div>
+
+      <!-- 3. Perbedaan Utama Jenis & Varian RSA -->
+      <div class="space-y-3">
+        <h3 class="text-base sm:text-lg font-semibold text-sky-300">
+          3. Perbedaan Utama Jenis &amp; Varian RSA dalam Tanda Tangan Digital
+        </h3>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="rounded-xl bg-navy-950 border border-slate-800 p-4 space-y-1.5">
+            <div class="text-sm font-semibold text-white">RSASSA-PKCS1-v1_5 (Deterministik Klasik)</div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              Menggunakan struktur <em>padding</em> baku berbasis <code class="text-sky-300">DigestInfo</code>. Untuk pesan dan kunci yang sama, tanda tangannya selalu identik (deterministik). Luas dipakai untuk kompatibilitas sistem lama, namun secara teoretis kurang kuat dibanding PSS.
+            </p>
+          </div>
+
+          <div class="rounded-xl bg-navy-950 border border-sky-500/30 p-4 space-y-1.5">
+            <div class="text-sm font-semibold text-emerald-300">RSA-PSS (Probabilistik dengan Salt)</div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              Menyisipkan nilai acak (<strong>salt</strong>) dan fungsi MGF1 pada proses <em>encoding</em>. Karena ada <em>salt</em> acak, menandatangani pesan yang sama dua kali menghasilkan tanda tangan yang berbeda, dengan landasan bukti keamanan yang jauh lebih kokoh (standar modern seperti TLS 1.3).
+            </p>
+          </div>
+
+          <div class="rounded-xl bg-navy-950 border border-slate-800 p-4 space-y-1.5">
+            <div class="text-sm font-semibold text-purple-300">Blind Signature / Chaumian Blind RSA</div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              Pesan dikaburkan memakai faktor acak <code class="text-sky-300">r</code> (<code class="text-sky-300">m' = m·r<sup>e</sup> mod n</code>) sebelum ditandatangani pihak berwenang, lalu faktor pengaburnya dihilangkan oleh pemohon (<code class="text-sky-300">s = s'·r⁻¹ mod n</code>). Penandatangan mengesahkan keabsahan tanpa melihat isi pesan akhir—berguna untuk <em>e-voting</em> dan privasi.
+            </p>
+          </div>
+
+          <div class="rounded-xl bg-navy-950 border border-slate-800 p-4 space-y-1.5">
+            <div class="text-sm font-semibold text-amber-300">CRT &amp; Multi-Prime RSA (Optimasi Performa)</div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              <strong>CRT (Chinese Remainder Theorem)</strong> memecah perhitungan eksponensiasi privat ke modulo prima yang lebih kecil (<code class="text-sky-300">p</code> dan <code class="text-sky-300">q</code>) lalu menggabungkannya agar proses <em>signing</em> jauh lebih cepat. <strong>Multi-Prime RSA</strong> menambah jumlah faktor prima (<code class="text-sky-300">p, q, r, ...</code>) untuk efisiensi komputasi tertentu.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. Sifat Keamanan Utama & Deteksi Manipulasi -->
+      <div class="rounded-xl bg-navy-950/90 border border-slate-800 p-4 sm:p-5 space-y-2.5">
+        <h3 class="text-base sm:text-lg font-semibold text-sky-300">
+          4. Sifat Keamanan Utama (CIA/Security Triad &amp; Non-Repudiation) serta Deteksi Manipulasi
+        </h3>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs sm:text-sm">
+          <div class="p-3.5 rounded-xl bg-navy-900/90 border border-slate-800/90">
+            <div class="font-semibold text-emerald-300">Authentication (Autentikasi)</div>
+            <p class="text-xs text-slate-300 mt-1 leading-relaxed">
+              Membuktikan bahwa tanda tangan dibuat oleh pemilik <strong>Private Key</strong> yang berpasangan dengan <strong>Public Key</strong> pengirim.
+            </p>
+          </div>
+          <div class="p-3.5 rounded-xl bg-navy-900/90 border border-slate-800/90">
+            <div class="font-semibold text-sky-300">Integrity (Integritas)</div>
+            <p class="text-xs text-slate-300 mt-1 leading-relaxed">
+              Menjamin isi pesan tidak berubah sejak ditandatangani. Jika satu karakter diubah (seperti pada fitur <em>Simulasi Ubah Pesan</em>), hash SHA-256 berubah total (<em>avalanche effect</em>) dan verifikasi gagal.
+            </p>
+          </div>
+          <div class="p-3.5 rounded-xl bg-navy-900/90 border border-slate-800/90">
+            <div class="font-semibold text-amber-300">Non-Repudiation (Nirsangkal)</div>
+            <p class="text-xs text-slate-300 mt-1 leading-relaxed">
+              Karena hanya pengirim yang semestinya menguasai <strong>Private Key</strong>, pengirim tidak dapat dengan mudah menyangkal telah menandatangani pesan tersebut.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 5. Catatan Praktis & Batasan untuk Tugas Kuliah -->
+      <div class="rounded-xl bg-amber-500/10 border border-amber-500/30 p-4 sm:p-5 space-y-2">
+        <h3 class="text-base sm:text-lg font-semibold text-amber-300">
+          5. Catatan Praktis &amp; Batasan untuk Tugas Kuliah
+        </h3>
+        <ul class="text-xs sm:text-sm text-amber-100/90 space-y-1.5 list-disc pl-5 leading-relaxed">
+          <li>
+            <strong>Gunakan Standar &amp; Ukuran Kunci Memadai di Dunia Nyata:</strong> Sistem produksi memerlukan ukuran kunci yang memadai (umumnya minimal <strong>2048-bit</strong> untuk RSA), skema <em>padding</em> aman seperti <strong>RSA-PSS</strong>, fungsi hash kuat (seperti SHA-256), serta manajemen kunci yang aman.
+          </li>
+          <li>
+            <strong>Autentikasi Tanda Tangan ≠ Kerahasiaan Isi Pesan:</strong> Tanda tangan digital RSA membuktikan keaslian dan integritas pesan, bukan menyembunyikan isi teks dari pembaca. Jika pesan perlu dirahasiakan, kombinasikan dengan enkripsi (misalnya enkripsi hibrid AES + RSA).
+          </li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <script src="script.js"></script>
+</body>
+</html>
